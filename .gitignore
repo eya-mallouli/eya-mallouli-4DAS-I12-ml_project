@@ -1,4 +1,20 @@
+# Environnement virtuel
 venv/
+# Fichiers Python générés
 __pycache__/
-*.joblib
 .pytest_cache/
+# Modèles générés
+*.joblib
+# Fichiers de configuration sensibles (secrets, clés, jetons)
+.env
+*.env
+*.pem
+*.key
+ngrok.yml
+# Données volumineuses (le CSV du cours est léger, il reste versionné)
+data/
+*.parquet
+# Divers
+*.log
+nohup.out
+.prefect/

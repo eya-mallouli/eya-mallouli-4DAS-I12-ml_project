@@ -1,6 +1,8 @@
 import argparse
+import shutil
 import subprocess
 import sys
+from pathlib import Path
 
 from prefect import flow, task, get_run_logger
 
@@ -10,21 +12,36 @@ from model_pipeline import (
     evaluate_model,
     save_model,
     load_model,
+    predict,
 )
 
 # Seuls ces fichiers sont analysés (qualité et sécurité)
 FILES = ["model_pipeline.py", "main.py", "pipeline_prefect.py"]
+# Dépôt Git distant du projet
+REPO_URL = "https://github.com/eya-mallouli/eya-mallouli-4DAS-I12-ml_project.git"
+# Dossier du projet (celui qui contient ce fichier)
+PROJECT_DIR = Path(__file__).resolve().parent
 
 
 def run_cmd(cmd, blocking=True):
-    """Exécute une commande, affiche sa sortie et gère l'échec."""
+    """Exécute une commande dans le dossier du projet et journalise sa sortie."""
     logger = get_run_logger()
-    result = subprocess.run(cmd, capture_output=True, text=True)
+    result = subprocess.run(cmd, capture_output=True, text=True, cwd=PROJECT_DIR)
     logger.info(result.stdout + result.stderr)
     if result.returncode != 0:
         if blocking:
             raise RuntimeError(f"Commande en échec : {' '.join(cmd)}")
         logger.warning("Problèmes détectés (non bloquant)")
+
+
+# ---------- Tasks : récupération du projet ----------
+@task(name="Récupération du projet (git)")
+def fetch_project():
+    """Première étape : met à jour le dépôt s'il existe, sinon le clone."""
+    if (PROJECT_DIR / ".git").exists():
+        run_cmd(["git", "pull", "--ff-only", "origin", "main"], blocking=False)
+    else:
+        run_cmd(["git", "clone", REPO_URL, str(PROJECT_DIR)])
 
 
 # ---------- Tasks : code ----------
@@ -82,6 +99,23 @@ def evaluate_task(model, x_test, y_test):
     return evaluate_model(model, x_test, y_test)
 
 
+@task(name="Prédiction")
+def predict_task(x_test):
+    predictions = predict(x_test)
+    get_run_logger().info(f"10 premières prédictions : {predictions[:10]}")
+    return predictions
+
+
+@task(name="Nettoyage")
+def clean_task():
+    """Supprime les fichiers générés (caches, modèle, scaler)."""
+    for nom in ["__pycache__", ".pytest_cache"]:
+        shutil.rmtree(PROJECT_DIR / nom, ignore_errors=True)
+    for nom in ["model.joblib", "scaler.joblib"]:
+        (PROJECT_DIR / nom).unlink(missing_ok=True)
+    get_run_logger().info("Fichiers générés supprimés")
+
+
 # ---------- Flows ----------
 @flow(name="install")
 def install_flow():
@@ -90,6 +124,7 @@ def install_flow():
 
 @flow(name="code")
 def code_flow():
+    fetch_project()
     format_code()
     check_quality()
     check_security()
@@ -98,6 +133,7 @@ def code_flow():
 
 @flow(name="train")
 def train_flow():
+    fetch_project()
     x_train, x_test, y_train, y_test = prepare_task()
     model = train_task(x_train, y_train)
     save_task(model)
@@ -110,8 +146,20 @@ def evaluate_flow():
     evaluate_task(model, x_test, y_test)
 
 
+@flow(name="predict")
+def predict_flow():
+    x_train, x_test, y_train, y_test = prepare_task()
+    predict_task(x_test)
+
+
+@flow(name="clean")
+def clean_flow():
+    clean_task()
+
+
 @flow(name="all")
 def all_flow():
+    fetch_project()  # toujours en premier
     install_dependencies()
     format_code()
     check_quality()
@@ -123,21 +171,19 @@ def all_flow():
     evaluate_task(model, x_test, y_test)
 
 
+FLOWS = {
+    "all": all_flow,
+    "train": train_flow,
+    "entrainement": train_flow,
+    "evaluate": evaluate_flow,
+    "predict": predict_flow,
+    "code": code_flow,
+    "install": install_flow,
+    "clean": clean_flow,
+}
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument(
-        "--flow",
-        default="all",
-        choices=["all", "train", "entrainement", "evaluate", "code", "install"],
-    )
+    parser.add_argument("--flow", default="all", choices=list(FLOWS))
     args = parser.parse_args()
-
-    flows = {
-        "all": all_flow,
-        "train": train_flow,
-        "entrainement": train_flow,
-        "evaluate": evaluate_flow,
-        "code": code_flow,
-        "install": install_flow,
-    }
-    flows[args.flow]()
+    FLOWS[args.flow]()
