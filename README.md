@@ -3,54 +3,70 @@
 **Étudiante :** Eya Mallouli
 **Classe :** 4DAS-I12
 
-## Description
-
-Ce projet regroupe les trois premiers ateliers du module MLOps : mise en place de l'environnement, modularisation du code d'un notebook Jupyter, puis automatisation du pipeline avec Prefect. Le modèle est un RandomForest qui prédit si un client quitte la banque, à partir du jeu de données `Churn_Modelling.csv`.
+Modèle RandomForest qui prédit si un client quitte la banque, à partir de `Churn_Modelling.csv`. Le projet couvre les trois premiers ateliers du module MLOps.
 
 ## Contenu du dépôt
 
-| Fichier | Rôle |
-|---|---|
-| `requirements.txt` | Liste des dépendances Python |
-| `test_environment.py` | Test de l'environnement (Atelier 1) |
-| `model_pipeline.py` | Fonctions modulaires : préparation, entraînement, évaluation, sauvegarde, chargement, prédiction (Atelier 2) |
-| `main.py` | Exécution des étapes en ligne de commande (Atelier 2) |
-| `test_model_pipeline.py` | Test unitaire avec pytest (Atelier 3) |
-| `pipeline_prefect.py` | Tâches et flows Prefect : install, code, train, evaluate, all (Atelier 3) |
-| `deploiement_prefect.py` | Déploiements planifiés Prefect, exécution quotidienne à 02h00 (Atelier 3) |
-| `Churn_Modelling.csv` | Jeu de données fourni par l'enseignante |
+| Fichier | Rôle | Atelier |
+|---|---|---|
+| `requirements.txt` | Dépendances Python | 1 |
+| `test_environment.py` | Test de l'environnement | 1 |
+| `model_pipeline.py` | Fonctions : préparation, entraînement, évaluation, prédiction, sauvegarde, chargement | 2 |
+| `main.py` | Exécution des étapes en ligne de commande | 2 |
+| `test_model_pipeline.py` | Tests pytest : un cas normal et un cas limite par fonction | 3 |
+| `pipeline_prefect.py` | Tasks et flows Prefect | 3 |
+| `deploiement_prefect.py` | Déploiements planifiés (fuseau Africa/Tunis) | 3 |
+| `webhook_receiver.py` | Récepteur du webhook GitHub (FastAPI, port 8000) | 3 |
+| `Churn_Modelling.csv` | Jeu de données fourni par l'enseignante | 2 |
 
-## Installation
+## Atelier 1 : environnement
+
+WSL 2, Ubuntu, Python 3, virtualenv et installation des dépendances.
 
     python3 -m venv venv
     source venv/bin/activate
     pip install -r requirements.txt
+    python test_environment.py
 
-## Utilisation
-
-Atelier 2, en ligne de commande :
+## Atelier 2 : modularisation
 
     python3 main.py --prepare
     python3 main.py --train
     python3 main.py --evaluate
 
-Atelier 3, avec Prefect :
+Précision (accuracy) obtenue : **0.8555**.
+
+## Atelier 3 : pipeline Prefect
+
+Flows : `install`, `code`, `train`, `evaluate`, `predict`, `clean`, `all`.
 
     python pipeline_prefect.py --flow code
     python pipeline_prefect.py --flow train
     python pipeline_prefect.py --flow evaluate
     python pipeline_prefect.py --flow all
 
-Déploiement planifié (3 terminaux) :
+Le flow `code` enchaîne : récupération Git, formatage (black), qualité (flake8), sécurité (bandit) et tests (pytest).
+
+### Planification (fuseau Africa/Tunis)
+
+| Flow | Horaire |
+|---|---|
+| `all` | chaque nuit à 2 h |
+| `train` | chaque lundi à 3 h |
+| `predict` | toutes les heures |
+| `evaluate`, `install`, `clean`, `code` | manuel |
+
+### Lancement avec 4 terminaux
 
     prefect server start
     python deploiement_prefect.py
-    prefect deployment run 'all/ml-pipeline-all'
+    uvicorn webhook_receiver:app --host 127.0.0.1 --port 8000
+    ngrok http 127.0.0.1:8000
 
-## Résultat
+### Webhook GitHub
 
-Précision (accuracy) du modèle sur le jeu de test : **0.8555**.
+Chaque push sur `main` envoie une requête à ngrok, puis au récepteur (qui vérifie la signature HMAC avec le secret), puis à l'API Prefect, et le worker exécute le flow `code`. Le secret est lu dans la variable d'environnement `GITHUB_WEBHOOK_SECRET` et n'est jamais versionné.
 
-## Remarque
+## Fichiers non versionnés
 
-Les fichiers `model.joblib` et `scaler.joblib` ne sont pas versionnés. Ils sont générés par la commande `python3 main.py --train`.
+`venv/`, `*.joblib` (générés par `python3 main.py --train`), caches Python et fichiers sensibles (voir `.gitignore`).
