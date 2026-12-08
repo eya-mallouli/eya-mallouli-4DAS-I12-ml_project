@@ -204,6 +204,32 @@ def api_flow():
     start_api()
 
 
+# ---------- Interface Streamlit ----------
+@task(name="Lancer l'interface Streamlit")
+def start_ui():
+    """Lance Streamlit : la tâche dure tant que l'interface tourne."""
+    commande = [
+        sys.executable,
+        "-m",
+        "streamlit",
+        "run",
+        "streamlit_app.py",
+        "--server.port",
+        "8501",
+        "--server.headless",
+        "true",
+    ]
+    try:
+        subprocess.run(commande, cwd=PROJECT_DIR)
+    except KeyboardInterrupt:
+        get_run_logger().info("Interface arrêtée")
+
+
+@flow(name="ui")
+def ui_flow():
+    start_ui()
+
+
 FLOWS = {
     "all": all_flow,
     "train": train_flow,
@@ -214,6 +240,7 @@ FLOWS = {
     "install": install_flow,
     "clean": clean_flow,
     "api": api_flow,
+    "ui": ui_flow,
 }
 
 if __name__ == "__main__":

@@ -1,3 +1,4 @@
+import pandas as pd
 import requests
 import streamlit as st
 
@@ -83,3 +84,52 @@ if envoye:
             st.error("Données refusées par l'API : vérifiez les champs saisis.")
         else:
             st.error(f"Erreur interne de l'API (code {reponse.status_code}).")
+
+# ---------- Prédiction à partir d'un fichier CSV ----------
+COLONNES_CSV = [
+    "CreditScore",
+    "Gender",
+    "Age",
+    "Tenure",
+    "Balance",
+    "NumOfProducts",
+    "HasCrCard",
+    "IsActiveMember",
+    "EstimatedSalary",
+]
+
+
+def predire_fichier(tableau):
+    """Envoie chaque ligne à l'API et renvoie la liste des résultats."""
+    resultats = []
+    for ligne in tableau[COLONNES_CSV].to_dict(orient="records"):
+        reponse = requests.post(f"{API_URL}/predict", json=ligne, timeout=TIMEOUT)
+        if reponse.status_code == 200:
+            depart = reponse.json()["prediction"] == 1
+            resultats.append("Départ probable" if depart else "Client fidèle")
+        else:
+            resultats.append(f"Erreur {reponse.status_code}")
+    return resultats
+
+
+st.subheader("Prédiction à partir d'un fichier CSV")
+fichier = st.file_uploader("Fichier CSV (100 premières lignes)", type="csv")
+
+if fichier is not None:
+    try:
+        tableau = pd.read_csv(fichier, nrows=100)
+    except ValueError:
+        st.error("Fichier illisible : vérifiez que c'est un CSV valide.")
+    else:
+        manquantes = [c for c in COLONNES_CSV if c not in tableau.columns]
+        if manquantes:
+            st.error(f"Colonnes manquantes : {', '.join(manquantes)}")
+        elif tableau[COLONNES_CSV].isnull().any().any():
+            st.error("Le fichier contient des valeurs vides.")
+        else:
+            try:
+                tableau["Résultat"] = predire_fichier(tableau)
+            except requests.exceptions.RequestException:
+                st.error("Impossible de joindre l'API.")
+            else:
+                st.dataframe(tableau)
