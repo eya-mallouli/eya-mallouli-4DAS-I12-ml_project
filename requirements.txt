@@ -13,3 +13,5 @@ flake8
 bandit
 pytest
 httpx
+requests==2.34.2
+streamlit==1.68.0

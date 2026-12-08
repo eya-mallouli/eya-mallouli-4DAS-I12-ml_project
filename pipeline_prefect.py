@@ -16,7 +16,13 @@ from model_pipeline import (
 )
 
 # Seuls ces fichiers sont analysés (qualité et sécurité)
-FILES = ["model_pipeline.py", "main.py", "pipeline_prefect.py", "app.py"]
+FILES = [
+    "model_pipeline.py",
+    "main.py",
+    "pipeline_prefect.py",
+    "app.py",
+    "streamlit_app.py",
+]
 # Dépôt Git distant du projet
 REPO_URL = "https://github.com/eya-mallouli/eya-mallouli-4DAS-I12-ml_project.git"
 # Dossier du projet (celui qui contient ce fichier)
