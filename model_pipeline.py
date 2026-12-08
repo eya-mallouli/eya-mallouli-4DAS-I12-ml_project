@@ -25,9 +25,11 @@ def prepare_data(data_path="Churn_Modelling.csv"):
     return x_train_scaled, x_test_scaled, y_train, y_test
 
 
-def train_model(x_train, y_train):
+def train_model(x_train, y_train, n_estimators=100, max_depth=None):
     """Entraîne un RandomForest et retourne le modèle."""
-    model = RandomForestClassifier(n_estimators=100, random_state=1)
+    model = RandomForestClassifier(
+        n_estimators=n_estimators, max_depth=max_depth, random_state=1
+    )
     model.fit(x_train, y_train)
     return model
 

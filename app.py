@@ -6,7 +6,14 @@ import pandas as pd
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, Field
 
-from model_pipeline import load_model, predict_one
+from model_pipeline import (
+    evaluate_model,
+    load_model,
+    predict_one,
+    prepare_data,
+    save_model,
+    train_model,
+)
 
 # Chemins du modèle et du scaler (dans le dossier du projet)
 BASE_DIR = Path(__file__).resolve().parent
@@ -83,4 +90,30 @@ def predict_route(data: Features):
     except Exception as exc:
         raise HTTPException(
             status_code=500, detail=f"Erreur de prédiction : {exc}"
+        ) from exc
+
+
+class RetrainParams(BaseModel):
+    """Hyperparamètres du réentraînement."""
+
+    n_estimators: int = Field(100, ge=10, le=500)
+    max_depth: int | None = Field(None, ge=1, le=50)
+
+
+@app.post("/retrain")
+def retrain_route(params: RetrainParams):
+    """Réentraîne le modèle, le sauvegarde et le recharge."""
+    global model, scaler
+    try:
+        x_train, x_test, y_train, y_test = prepare_data(
+            str(BASE_DIR / "Churn_Modelling.csv")
+        )
+        nouveau = train_model(x_train, y_train, params.n_estimators, params.max_depth)
+        accuracy = evaluate_model(nouveau, x_test, y_test)
+        save_model(nouveau, str(MODEL_PATH))
+        model, scaler = nouveau, joblib.load(SCALER_PATH)
+        return {"accuracy": float(accuracy)}
+    except Exception as exc:
+        raise HTTPException(
+            status_code=500, detail=f"Erreur d'entraînement : {exc}"
         ) from exc
