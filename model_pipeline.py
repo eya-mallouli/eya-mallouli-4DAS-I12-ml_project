@@ -57,3 +57,8 @@ def load_model(model_path="model.joblib"):
     model = joblib.load(model_path)
     print(f"Model loaded from {model_path}")
     return model
+
+
+def predict_one(model, features):
+    """Prédit à partir d'un modèle déjà chargé (utilisé par l'API)."""
+    return model.predict(features)

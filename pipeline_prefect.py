@@ -16,7 +16,7 @@ from model_pipeline import (
 )
 
 # Seuls ces fichiers sont analysés (qualité et sécurité)
-FILES = ["model_pipeline.py", "main.py", "pipeline_prefect.py"]
+FILES = ["model_pipeline.py", "main.py", "pipeline_prefect.py", "app.py"]
 # Dépôt Git distant du projet
 REPO_URL = "https://github.com/eya-mallouli/eya-mallouli-4DAS-I12-ml_project.git"
 # Dossier du projet (celui qui contient ce fichier)
@@ -171,6 +171,33 @@ def all_flow():
     evaluate_task(model, x_test, y_test)
 
 
+# ---------- API FastAPI ----------
+API_HOST = "127.0.0.1"
+API_PORT = "8001"
+
+
+@task(name="Lancer l'API FastAPI")
+def start_api():
+    """Lance Uvicorn : la tâche dure tant que le serveur tourne."""
+    commande = [
+        sys.executable,
+        "-m",
+        "uvicorn",
+        "app:app",
+        "--host",
+        API_HOST,
+        "--port",
+        API_PORT,
+    ]
+    get_run_logger().info(f"API : http://{API_HOST}:{API_PORT}/docs")
+    subprocess.run(commande, cwd=PROJECT_DIR)
+
+
+@flow(name="api")
+def api_flow():
+    start_api()
+
+
 FLOWS = {
     "all": all_flow,
     "train": train_flow,
@@ -180,6 +207,7 @@ FLOWS = {
     "code": code_flow,
     "install": install_flow,
     "clean": clean_flow,
+    "api": api_flow,
 }
 
 if __name__ == "__main__":
