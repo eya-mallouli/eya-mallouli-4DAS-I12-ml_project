@@ -70,3 +70,21 @@ Chaque push sur `main` envoie une requête à ngrok, puis au récepteur (qui vé
 ## Fichiers non versionnés
 
 `venv/`, `*.joblib` (générés par `python3 main.py --train`), caches Python et fichiers sensibles (voir `.gitignore`).
+
+## Atelier 4 bis : interface Streamlit
+
+Installation et entraînement du modèle :
+
+    pip install -r requirements.txt
+    python main.py --train
+
+API (terminal 1, port 8001 car le 8000 est pris par le webhook) :
+
+    uvicorn app:app --host 127.0.0.1 --port 8001
+
+Interface (terminal 2), sur http://localhost:8501 :
+
+    streamlit run streamlit_app.py --server.port 8501
+
+Fonctions : prédiction, import CSV, réentraînement (/retrain).
+Flow Prefect : python pipeline_prefect.py --flow ui (serveur Prefect démarré).
