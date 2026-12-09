@@ -88,3 +88,13 @@ Interface (terminal 2), sur http://localhost:8501 :
 
 Fonctions : prédiction, import CSV, réentraînement (/retrain).
 Flow Prefect : python pipeline_prefect.py --flow ui (serveur Prefect démarré).
+
+## Atelier 4 : API FastAPI
+
+- `app.py` expose la fonction de prédiction : `POST /predict` et `GET /health`
+- Les données sont validées par un schéma Pydantic (une donnée invalide renvoie 422)
+- Le modèle et le scaler sont chargés une seule fois, au démarrage
+- Documentation interactive : `http://127.0.0.1:8001/docs`
+- Lancement par Prefect : `python pipeline_prefect.py --flow api`
+
+Le port 8001 évite le conflit avec le récepteur du webhook (port 8000).
