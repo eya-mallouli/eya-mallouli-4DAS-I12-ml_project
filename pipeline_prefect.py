@@ -17,6 +17,7 @@ from model_pipeline import (
     predict,
     train_model_mlflow,
     evaluate_model_mlflow,
+    promouvoir_si_meilleur,
 )
 
 # Seuls ces fichiers sont analysés (qualité et sécurité)
@@ -161,6 +162,7 @@ def train_flow(n_estimators=100, max_depth=None):
     model, run_id = train_mlflow_task(x_train, y_train, n_estimators, max_depth)
     save_task(model)
     evaluate_mlflow_task(model, x_test, y_test, run_id)
+    return run_id
 
 
 @flow(name="evaluate")
@@ -274,7 +276,8 @@ def start_mlflow():
         "--backend-store-uri",
         "sqlite:///mlflow.db",
         "--host",
-        "0.0.0.0",
+        # Écoute sur toutes les interfaces : accès depuis Windows (WSL)
+        "0.0.0.0",  # nosec B104
         "--port",
         "5000",
     ]
@@ -299,6 +302,19 @@ def mlflow_flow():
     start_mlflow()
 
 
+# ---------- Promotion du meilleur modèle ----------
+@task(name="Promotion du modèle")
+def promote_task(run_id):
+    """Compare le nouveau run au champion et déplace l'alias si meilleur."""
+    return promouvoir_si_meilleur(run_id)
+
+
+@flow(name="promote")
+def promote_flow(n_estimators=100, max_depth=None):
+    run_id = train_flow(n_estimators, max_depth)
+    promote_task(run_id)
+
+
 FLOWS = {
     "all": all_flow,
     "train": train_flow,
@@ -311,6 +327,7 @@ FLOWS = {
     "api": api_flow,
     "ui": ui_flow,
     "mlflow": mlflow_flow,
+    "promote": promote_flow,
 }
 
 if __name__ == "__main__":
@@ -319,7 +336,7 @@ if __name__ == "__main__":
     parser.add_argument("--n-estimators", type=int, default=100)
     parser.add_argument("--max-depth", type=int, default=0)
     args = parser.parse_args()
-    if args.flow in ("train", "entrainement"):
-        train_flow(args.n_estimators, args.max_depth or None)
+    if args.flow in ("train", "entrainement", "promote"):
+        FLOWS[args.flow](args.n_estimators, args.max_depth or None)
     else:
         FLOWS[args.flow]()

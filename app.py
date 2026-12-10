@@ -1,12 +1,17 @@
+import os
 from pathlib import Path
 from typing import Literal
 
 import joblib
+import mlflow
+import mlflow.sklearn
 import pandas as pd
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, Field
 
 from model_pipeline import (
+    MLFLOW_URI,
+    MODEL_NAME,
     evaluate_model,
     load_model,
     predict_one,
@@ -38,7 +43,22 @@ GENRE = {"Female": 0, "Male": 1}
 app = FastAPI(title="API de prédiction du churn")
 
 # Le modèle et le scaler sont chargés une seule fois, au démarrage
-model = load_model(str(MODEL_PATH))
+REGISTRY_URI = f"models:/{MODEL_NAME}@champion"
+
+
+def charger_modele():
+    """Charge le modèle @champion du Registry, sinon le fichier local."""
+    os.environ.setdefault("MLFLOW_HTTP_REQUEST_MAX_RETRIES", "0")
+    os.environ.setdefault("MLFLOW_HTTP_REQUEST_TIMEOUT", "10")
+    try:
+        mlflow.set_tracking_uri(MLFLOW_URI)
+        return mlflow.sklearn.load_model(REGISTRY_URI), "registry"
+    except Exception as exc:
+        print(f"Registry indisponible ({exc}) : modèle local utilisé")
+        return load_model(str(MODEL_PATH)), "fichier local"
+
+
+model, model_source = charger_modele()
 scaler = joblib.load(SCALER_PATH)
 
 
@@ -75,7 +95,11 @@ class Features(BaseModel):
 @app.get("/health")
 def health():
     """Indique que le service est démarré et le modèle chargé."""
-    return {"status": "ok", "model_loaded": model is not None}
+    return {
+        "status": "ok",
+        "model_loaded": model is not None,
+        "model_source": model_source,
+    }
 
 
 @app.post("/predict")
@@ -103,7 +127,7 @@ class RetrainParams(BaseModel):
 @app.post("/retrain")
 def retrain_route(params: RetrainParams):
     """Réentraîne le modèle, le sauvegarde et le recharge."""
-    global model, scaler
+    global model, scaler, model_source
     try:
         x_train, x_test, y_train, y_test = prepare_data(
             str(BASE_DIR / "Churn_Modelling.csv")
@@ -112,6 +136,7 @@ def retrain_route(params: RetrainParams):
         accuracy = evaluate_model(nouveau, x_test, y_test)
         save_model(nouveau, str(MODEL_PATH))
         model, scaler = nouveau, joblib.load(SCALER_PATH)
+        model_source = "réentraînement"
         return {"accuracy": float(accuracy)}
     except Exception as exc:
         raise HTTPException(

@@ -83,6 +83,7 @@ def predict_one(model, features):
 # ---------- Suivi MLflow ----------
 MLFLOW_URI = os.environ.get("MLFLOW_TRACKING_URI", "http://127.0.0.1:5000")
 MLFLOW_EXPERIMENT = "eya-mallouli-4DAS-I12-churn"
+MODEL_NAME = "eya-mallouli-4DAS-I12-churn"
 FEATURES = [
     "CreditScore",
     "Gender",
@@ -157,6 +158,19 @@ def train_model_mlflow(
     return model, run.info.run_id
 
 
+def log_courbe_apprentissage(model, x_test, y_test):
+    """Loggue l'accuracy cumulée tous les 10 arbres (paramètre step)."""
+    somme = 0
+    total = len(model.estimators_)
+    for i, arbre in enumerate(model.estimators_, start=1):
+        somme = somme + arbre.predict_proba(x_test)
+        if i % 10 == 0 or i == total:
+            predites = somme.argmax(axis=1)
+            mlflow.log_metric(
+                "accuracy_cumulee", float(accuracy_score(y_test, predites)), step=i
+            )
+
+
 def evaluate_model_mlflow(model, x_test, y_test, run_id):
     """Évalue le modèle et ajoute métriques et graphique au run existant."""
     import matplotlib
@@ -176,6 +190,7 @@ def evaluate_model_mlflow(model, x_test, y_test, run_id):
     }
     with mlflow.start_run(run_id=run_id):
         mlflow.log_metrics(metriques)
+        log_courbe_apprentissage(model, x_test, y_test)
         with tempfile.TemporaryDirectory() as dossier:
             chemin = os.path.join(dossier, "confusion_matrix.png")
             fig, ax = plt.subplots()
@@ -185,3 +200,34 @@ def evaluate_model_mlflow(model, x_test, y_test, run_id):
             mlflow.log_artifact(chemin)
     print(f"Métriques : {metriques}")
     return metriques
+
+
+def promouvoir_si_meilleur(run_id, metrique="f1"):
+    """Compare le nouveau run au champion et déplace l'alias si meilleur."""
+    init_mlflow()
+    client = mlflow.MlflowClient()
+    version = mlflow.register_model(f"runs:/{run_id}/model", MODEL_NAME)
+    nouvelle = int(version.version)
+    score = client.get_run(run_id).data.metrics[metrique]
+    try:
+        champion = client.get_model_version_by_alias(MODEL_NAME, "champion")
+    except mlflow.exceptions.MlflowException:
+        client.set_registered_model_alias(MODEL_NAME, "champion", nouvelle)
+        print(f"Aucun champion : la version {nouvelle} devient champion")
+        return "champion"
+    if not champion.run_id:
+        raise RuntimeError("La version champion n'a pas de run associé")
+    ancienne = int(champion.version)
+    ancien_score = client.get_run(champion.run_id).data.metrics[metrique]
+    if score > ancien_score:
+        client.set_registered_model_alias(MODEL_NAME, "challenger", ancienne)
+        client.set_registered_model_alias(MODEL_NAME, "champion", nouvelle)
+        decision = "nouveau champion"
+    else:
+        client.set_registered_model_alias(MODEL_NAME, "challenger", nouvelle)
+        decision = "challenger"
+    print(
+        f"{metrique} : nouveau {score:.4f} contre champion {ancien_score:.4f}"
+        f" -> version {nouvelle} : {decision}"
+    )
+    return decision
