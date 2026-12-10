@@ -3,7 +3,7 @@
 **Étudiante :** Eya Mallouli
 **Classe :** 4DAS-I12
 
-Modèle RandomForest qui prédit si un client quitte la banque, à partir de `Churn_Modelling.csv`. Le projet couvre les trois premiers ateliers du module MLOps.
+Modèle RandomForest qui prédit si un client quitte la banque, à partir de `Churn_Modelling.csv`. Le projet couvre les ateliers 1 à 5 du module MLOps.
 
 ## Contenu du dépôt
 
@@ -98,3 +98,28 @@ Flow Prefect : python pipeline_prefect.py --flow ui (serveur Prefect démarré).
 - Lancement par Prefect : `python pipeline_prefect.py --flow api`
 
 Le port 8001 évite le conflit avec le récepteur du webhook (port 8000).
+
+## Atelier 5 : suivi des modèles avec MLflow
+
+Serveurs (le démarrage de MLflow peut prendre 1 à 2 minutes) :
+
+    make mlflow                    # MLflow sur http://127.0.0.1:5000
+    make mlflow-stop               # arrêter MLflow
+    prefect server start           # Prefect sur http://127.0.0.1:4200
+
+Flows Prefect (`python pipeline_prefect.py --flow <nom>`) :
+
+- `train --n-estimators 200` : entraîne le modèle et enregistre un run MLflow
+  (paramètres, métriques, tags, matrice de confusion, modèle, courbe d'apprentissage)
+- `promote --n-estimators 250` : entraîne, compare le f1 au champion et déplace
+  l'alias `champion` si le nouveau modèle est meilleur
+- `mlflow` : démarre le serveur MLflow
+
+Model Registry : le modèle `eya-mallouli-4DAS-I12-churn` a deux alias,
+`champion` (meilleur f1) et `challenger`.
+
+L'API charge `models:/eya-mallouli-4DAS-I12-churn@champion` et utilise
+`model.joblib` si MLflow est arrêté. Le champ `model_source` de `/health`
+indique la source utilisée.
+
+Les runs et le registre (`mlflow.db`, `mlartifacts/`) ne sont pas versionnés.
