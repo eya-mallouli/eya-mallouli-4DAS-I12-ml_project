@@ -2,8 +2,10 @@ import argparse
 import shutil
 import subprocess
 import sys
+import time
 from pathlib import Path
 
+import requests
 from prefect import flow, task, get_run_logger
 
 from model_pipeline import (
@@ -13,6 +15,8 @@ from model_pipeline import (
     save_model,
     load_model,
     predict,
+    train_model_mlflow,
+    evaluate_model_mlflow,
 )
 
 # Seuls ces fichiers sont analysés (qualité et sécurité)
@@ -95,6 +99,19 @@ def save_task(model):
     save_model(model)
 
 
+@task(name="Entraînement MLflow")
+def train_mlflow_task(x_train, y_train, n_estimators, max_depth):
+    nom = f"rf-{n_estimators}-arbres"
+    if max_depth:
+        nom += f"-prof{max_depth}"
+    return train_model_mlflow(x_train, y_train, n_estimators, max_depth, nom)
+
+
+@task(name="Évaluation MLflow")
+def evaluate_mlflow_task(model, x_test, y_test, run_id):
+    return evaluate_model_mlflow(model, x_test, y_test, run_id)
+
+
 @task(name="Chargement du modèle")
 def load_task():
     return load_model()
@@ -138,11 +155,12 @@ def code_flow():
 
 
 @flow(name="train")
-def train_flow():
+def train_flow(n_estimators=100, max_depth=None):
     fetch_project()
     x_train, x_test, y_train, y_test = prepare_task()
-    model = train_task(x_train, y_train)
+    model, run_id = train_mlflow_task(x_train, y_train, n_estimators, max_depth)
     save_task(model)
+    evaluate_mlflow_task(model, x_test, y_test, run_id)
 
 
 @flow(name="evaluate")
@@ -230,6 +248,57 @@ def ui_flow():
     start_ui()
 
 
+# ---------- Serveur MLflow ----------
+MLFLOW_HEALTH = "http://127.0.0.1:5000/health"
+
+
+def mlflow_repond():
+    try:
+        return requests.get(MLFLOW_HEALTH, timeout=2).status_code == 200
+    except requests.exceptions.RequestException:
+        return False
+
+
+@task(name="Démarrer MLflow")
+def start_mlflow():
+    """Démarre le serveur MLflow en arrière-plan s'il ne répond pas déjà."""
+    logger = get_run_logger()
+    if mlflow_repond():
+        logger.info("MLflow est déjà démarré")
+        return
+    commande = [
+        sys.executable,
+        "-m",
+        "mlflow",
+        "server",
+        "--backend-store-uri",
+        "sqlite:///mlflow.db",
+        "--host",
+        "0.0.0.0",
+        "--port",
+        "5000",
+    ]
+    with open(PROJECT_DIR / "mlflow.log", "w", encoding="utf-8") as journal:
+        subprocess.Popen(
+            commande,
+            cwd=PROJECT_DIR,
+            stdout=journal,
+            stderr=subprocess.STDOUT,
+            start_new_session=True,
+        )
+    for _ in range(90):
+        time.sleep(2)
+        if mlflow_repond():
+            logger.info("MLflow : http://127.0.0.1:5000")
+            return
+    raise RuntimeError("MLflow n'a pas démarré (voir mlflow.log)")
+
+
+@flow(name="mlflow")
+def mlflow_flow():
+    start_mlflow()
+
+
 FLOWS = {
     "all": all_flow,
     "train": train_flow,
@@ -241,10 +310,16 @@ FLOWS = {
     "clean": clean_flow,
     "api": api_flow,
     "ui": ui_flow,
+    "mlflow": mlflow_flow,
 }
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--flow", default="all", choices=list(FLOWS))
+    parser.add_argument("--n-estimators", type=int, default=100)
+    parser.add_argument("--max-depth", type=int, default=0)
     args = parser.parse_args()
-    FLOWS[args.flow]()
+    if args.flow in ("train", "entrainement"):
+        train_flow(args.n_estimators, args.max_depth or None)
+    else:
+        FLOWS[args.flow]()

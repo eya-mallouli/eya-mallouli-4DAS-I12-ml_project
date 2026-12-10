@@ -18,3 +18,7 @@ data/
 *.log
 nohup.out
 .prefect/
+mlflow.db
+mlruns/
+mlartifacts/
+mlflow.log
