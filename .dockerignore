@@ -1,0 +1,13 @@
+venv/
+.git/
+__pycache__/
+.pytest_cache/
+mlruns/
+mlartifacts/
+mlflow.db
+mlflow.log
+prefect.log
+*.ipynb
+.ipynb_checkpoints/
+.env
+clients_test.csv

@@ -1,4 +1,5 @@
 import argparse
+import os
 import shutil
 import subprocess
 import sys
@@ -315,7 +316,71 @@ def promote_flow(n_estimators=100, max_depth=None):
     promote_task(run_id)
 
 
+# ---------------------------------------------------------------
+# Atelier 6 : livraison continue avec Docker
+# ---------------------------------------------------------------
+DOCKER_ID = os.getenv("DOCKER_ID", "eyamallouli4")
+IMAGE_NAME = os.getenv("IMAGE_NAME", "eya_mallouli_4das_i12_mlops")
+IMAGE_TAG = os.getenv("IMAGE_TAG", "1.0")
+IMAGE_HUB = f"{DOCKER_ID}/{IMAGE_NAME}:{IMAGE_TAG}"
+CONTENEUR = os.getenv("CONTENEUR", "api_mlops")
+PORT_HOTE = os.getenv("PORT_HOTE", "8001")
+
+
+def docker(args, check=True):
+    """Lance une commande docker (liste d'arguments, sans shell)."""
+    return subprocess.run(["docker", *args], cwd=PROJECT_DIR, check=check)
+
+
+@task
+def construire_image():
+    logger = get_run_logger()
+    docker(["build", "-t", IMAGE_NAME, "."])
+    docker(["tag", IMAGE_NAME, IMAGE_HUB])
+    logger.info("Image construite : %s -> %s", IMAGE_NAME, IMAGE_HUB)
+
+
+@task
+def pousser_image():
+    logger = get_run_logger()
+    docker(["push", IMAGE_HUB])
+    logger.info("Image poussee sur Docker Hub : %s", IMAGE_HUB)
+
+
+@task
+def lancer_conteneur():
+    logger = get_run_logger()
+    docker(["rm", "-f", CONTENEUR], check=False)
+    docker(["run", "-d", "-p", f"{PORT_HOTE}:8000", "--name", CONTENEUR, IMAGE_HUB])
+    logger.info("Conteneur %s lance sur le port %s", CONTENEUR, PORT_HOTE)
+
+
+@task
+def verifier_api():
+    logger = get_run_logger()
+    url = f"http://127.0.0.1:{PORT_HOTE}/health"
+    for _ in range(20):
+        try:
+            rep = requests.get(url, timeout=3)
+            if rep.status_code == 200:
+                logger.info("API operationnelle : %s", rep.json())
+                return rep.json()
+        except requests.RequestException:
+            pass
+        time.sleep(2)
+    raise RuntimeError(f"L'API ne repond pas sur {url}")
+
+
+@flow(name="cd")
+def cd_flow():
+    construire_image()
+    pousser_image()
+    lancer_conteneur()
+    verifier_api()
+
+
 FLOWS = {
+    "cd": cd_flow,
     "all": all_flow,
     "train": train_flow,
     "entrainement": train_flow,

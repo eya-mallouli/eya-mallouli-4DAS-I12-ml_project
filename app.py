@@ -49,7 +49,7 @@ REGISTRY_URI = f"models:/{MODEL_NAME}@champion"
 def charger_modele():
     """Charge le modèle @champion du Registry, sinon le fichier local."""
     os.environ.setdefault("MLFLOW_HTTP_REQUEST_MAX_RETRIES", "0")
-    os.environ.setdefault("MLFLOW_HTTP_REQUEST_TIMEOUT", "10")
+    os.environ.setdefault("MLFLOW_HTTP_REQUEST_TIMEOUT", "60")
     try:
         mlflow.set_tracking_uri(MLFLOW_URI)
         return mlflow.sklearn.load_model(REGISTRY_URI), "registry"
