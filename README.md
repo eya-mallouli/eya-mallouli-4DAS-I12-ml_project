@@ -123,3 +123,60 @@ L'API charge `models:/eya-mallouli-4DAS-I12-churn@champion` et utilise
 indique la source utilisée.
 
 Les runs et le registre (`mlflow.db`, `mlartifacts/`) ne sont pas versionnés.
+
+## Atelier 6 : Docker
+
+Images publiées sur Docker Hub (compte `eyamallouli4`) :
+
+| Image | Rôle |
+|---|---|
+| `eyamallouli4/eya_mallouli_4das_i12_mlops:1.0` | API FastAPI (modèle embarqué) |
+| `eyamallouli4/eya_mallouli_4das_i12_ui:1.0` | Interface Streamlit |
+
+Fichiers : `Dockerfile`, `.dockerignore`, `requirements-docker.txt` (API), `Dockerfile.ui` et `requirements-ui.txt` (interface), `Dockerfile.mlflow` (serveur MLflow), `docker-compose.yml`.
+
+### Image de l'API
+
+```bash
+docker build -t eya_mallouli_4das_i12_mlops .
+docker run -d -p 8001:8000 --name api_mlops eya_mallouli_4das_i12_mlops
+curl localhost:8001/health
+```
+
+L'image pèse environ 879 Mo (192 Mo de contenu), sous l'objectif de 1 Go. Le port 8001 de la machine est relié au port 8000 du conteneur.
+
+### Publication sur Docker Hub
+
+```bash
+docker login
+docker tag eya_mallouli_4das_i12_mlops eyamallouli4/eya_mallouli_4das_i12_mlops:1.0
+docker push eyamallouli4/eya_mallouli_4das_i12_mlops:1.0
+```
+
+Le mot de passe ou le jeton Docker Hub n'est jamais écrit dans le dépôt : `docker login` se fait une fois à la main.
+
+### Livraison continue avec Prefect (flow `cd`)
+
+```bash
+python pipeline_prefect.py --flow cd
+```
+
+Le flow enchaîne `construire_image`, `pousser_image`, `lancer_conteneur` (avec `docker rm -f` avant `docker run -d -p`) et `verifier_api` (appel de `/health`). Les commandes Docker sont des listes d'arguments, sans `shell=True`. L'identifiant Docker Hub, le nom de l'image et le tag se règlent par les variables d'environnement `DOCKER_ID`, `IMAGE_NAME` et `IMAGE_TAG`.
+
+### Interface et MLflow dans des conteneurs
+
+L'adresse de l'API de l'interface se règle par la variable `API_URL`. MLflow garde sa base et ses artefacts dans un volume nommé :
+
+```bash
+docker run -d -p 5000:5000 -v mlflow_data:/mlflow/data --name mlflow_srv eya_mallouli_4das_i12_mlflow
+```
+
+### Docker Compose
+
+```bash
+docker compose up -d
+docker compose ps
+docker compose down
+```
+
+Trois services : `api` (port 8001), `ui` (port 8501, appelle `http://api:8000`) et `mlflow` (port 5000, volume `mlflow_data`). `docker compose down` arrête les conteneurs sans supprimer le volume.
