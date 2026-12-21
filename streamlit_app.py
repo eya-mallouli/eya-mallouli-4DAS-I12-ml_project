@@ -1,9 +1,11 @@
+import os
+
 import pandas as pd
 import requests
 import streamlit as st
 
 # Adresse de l'API FastAPI (le port 8000 est pris par le webhook)
-API_URL = "http://127.0.0.1:8001"
+API_URL = os.getenv("API_URL", "http://127.0.0.1:8001")
 TIMEOUT = 5
 
 st.set_page_config(page_title="Prédiction du churn", page_icon="🏦")
