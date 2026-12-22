@@ -7,6 +7,7 @@ import time
 from pathlib import Path
 
 import requests
+from model_pipeline import ES_URL, push_run_to_es
 from prefect import flow, task, get_run_logger
 
 from model_pipeline import (
@@ -142,6 +143,31 @@ def clean_task():
 
 
 # ---------- Flows ----------
+@task(name="Verification Elasticsearch")
+def verifier_es_task():
+    logger = get_run_logger()
+    try:
+        requests.get(ES_URL, timeout=5).raise_for_status()
+    except requests.RequestException as erreur:
+        raise RuntimeError(f"Elasticsearch ne repond pas sur {ES_URL}") from erreur
+    logger.info("Elasticsearch operationnel : %s", ES_URL)
+
+
+@task(name="Envoi monitoring Elasticsearch")
+def envoyer_monitoring_task(run_id):
+    logger = get_run_logger()
+    for essai in range(1, 4):
+        try:
+            push_run_to_es(run_id)
+            logger.info("Run %s envoye dans Elasticsearch", run_id)
+            return True
+        except Exception as erreur:
+            logger.warning("Envoi impossible (essai %s/3) : %s", essai, erreur)
+            time.sleep(3)
+    logger.warning("Run %s non envoye, le modele reste enregistre", run_id)
+    return False
+
+
 @flow(name="install")
 def install_flow():
     install_dependencies()
@@ -158,11 +184,13 @@ def code_flow():
 
 @flow(name="train")
 def train_flow(n_estimators=100, max_depth=None):
+    verifier_es_task()
     fetch_project()
     x_train, x_test, y_train, y_test = prepare_task()
     model, run_id = train_mlflow_task(x_train, y_train, n_estimators, max_depth)
     save_task(model)
     evaluate_mlflow_task(model, x_test, y_test, run_id)
+    envoyer_monitoring_task(run_id)
     return run_id
 
 

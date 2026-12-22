@@ -231,3 +231,42 @@ def promouvoir_si_meilleur(run_id, metrique="f1"):
         f" -> version {nouvelle} : {decision}"
     )
     return decision
+
+
+ES_URL = os.getenv("ES_URL", "http://localhost:9200")
+ES_INDEX = os.getenv("ES_INDEX", "mlflow-metrics")
+
+
+def push_run_to_es(run_id):
+    """Envoie un run MLflow termine dans l'index Elasticsearch."""
+    from datetime import datetime, timezone
+
+    from elasticsearch import Elasticsearch
+
+    init_mlflow()
+    client = mlflow.MlflowClient()
+    run = client.get_run(run_id)
+    info = run.info
+    experience = client.get_experiment(info.experiment_id)
+    duree = None
+    if info.start_time and info.end_time:
+        duree = (info.end_time - info.start_time) / 1000
+    metriques = {nom: float(val) for nom, val in run.data.metrics.items()}
+    params = dict(run.data.params)
+    document = {
+        "@timestamp": datetime.now(timezone.utc).isoformat(),
+        "run_id": info.run_id,
+        "run_name": info.run_name or "",
+        "experiment_id": info.experiment_id,
+        "experiment_name": experience.name,
+        "status": info.status,
+        "duration_seconds": duree,
+        "params": params,
+        "metrics": metriques,
+    }
+    for nom, valeur in metriques.items():
+        document[f"metric_{nom}"] = valeur
+    for nom, valeur in params.items():
+        document[f"param_{nom}"] = valeur
+    Elasticsearch(ES_URL).index(index=ES_INDEX, document=document)
+    return document

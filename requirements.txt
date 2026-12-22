@@ -16,3 +16,4 @@ httpx
 requests==2.34.2
 streamlit==1.68.0
 mlflow==3.18.0
+elasticsearch==8.19.3
