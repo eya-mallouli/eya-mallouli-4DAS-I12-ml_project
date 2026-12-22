@@ -148,6 +148,7 @@ def train_model_mlflow(
             }
         )
         model = train_model(x_train, y_train, n_estimators, max_depth)
+        mlflow.log_metric("train_accuracy", float(accuracy_score(y_train, model.predict(x_train))))
         exemple = pd.DataFrame(x_train[:5], columns=FEATURES)
         mlflow.sklearn.log_model(
             model,
@@ -183,6 +184,7 @@ def evaluate_model_mlflow(model, x_test, y_test, run_id):
     y_proba = model.predict_proba(x_test)[:, 1]
     metriques = {
         "accuracy": float(accuracy_score(y_test, y_pred)),
+        "test_accuracy": float(accuracy_score(y_test, y_pred)),
         "f1": float(f1_score(y_test, y_pred)),
         "precision": float(precision_score(y_test, y_pred)),
         "recall": float(recall_score(y_test, y_pred)),
@@ -268,5 +270,5 @@ def push_run_to_es(run_id):
         document[f"metric_{nom}"] = valeur
     for nom, valeur in params.items():
         document[f"param_{nom}"] = valeur
-    Elasticsearch(ES_URL).index(index=ES_INDEX, document=document)
+    Elasticsearch(ES_URL, request_timeout=60).index(index=ES_INDEX, id=document["run_id"], document=document)
     return document

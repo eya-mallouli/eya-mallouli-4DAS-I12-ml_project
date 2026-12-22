@@ -147,7 +147,7 @@ def clean_task():
 def verifier_es_task():
     logger = get_run_logger()
     try:
-        requests.get(ES_URL, timeout=5).raise_for_status()
+        requests.get(ES_URL, timeout=20).raise_for_status()
     except requests.RequestException as erreur:
         raise RuntimeError(f"Elasticsearch ne repond pas sur {ES_URL}") from erreur
     logger.info("Elasticsearch operationnel : %s", ES_URL)
