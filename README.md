@@ -3,7 +3,7 @@
 **Étudiante :** Eya Mallouli
 **Classe :** 4DAS-I12
 
-Modèle RandomForest qui prédit si un client quitte la banque, à partir de `Churn_Modelling.csv`. Le projet couvre les ateliers 1 à 5 du module MLOps.
+Modèle RandomForest qui prédit si un client quitte la banque, à partir de `Churn_Modelling.csv`. Le projet couvre les ateliers 1 à 7 du module MLOps.
 
 ## Contenu du dépôt
 
@@ -180,3 +180,19 @@ docker compose down
 ```
 
 Trois services : `api` (port 8001), `ui` (port 8501, appelle `http://api:8000`) et `mlflow` (port 5000, volume `mlflow_data`). `docker compose down` arrête les conteneurs sans supprimer le volume.
+
+## Atelier 7 : monitoring avec MLflow, Elasticsearch et Kibana
+Chaque run MLflow est envoyé par le pipeline Prefect dans l'index `mlflow-metrics`, puis visualisé dans Kibana (version 8.15.3).
+
+    sudo sysctl -w vm.max_map_count=262144
+    docker compose up -d elasticsearch kibana
+    make mlflow
+    python pipeline_prefect.py --flow train
+
+- Code : `push_run_to_es` (model_pipeline.py) et `envoyer_monitoring_task` (pipeline_prefect.py)
+- Métriques suivies : précision train et test, durée d'entraînement, nombre de runs
+- Tableau de bord « Monitoring du modèle » : courbe train/test, meilleurs runs, activité et coût
+- Seuil utilisé dans Discover : `metric_test_accuracy < 0.857`
+
+![Courbe et meilleurs runs](captures/dashboard_1.png)
+![Nombre de runs et durée moyenne](captures/dashboard_2.png)
